@@ -6,6 +6,7 @@ import Stage from '#models/stage'
 import PsychTest from '#models/psych_test'
 import PracticalTest from '#models/practical_test'
 import { makePublicToken } from '#services/public_token'
+import { fuenteDeSolicitud } from '#services/candidatos_resumen'
 import { DateTime } from 'luxon'
 import { IMPULSO_INSTRUMENT, resolveRoleCode, type RoleCode } from '#services/role_catalog'
 
@@ -50,7 +51,7 @@ export default class PublicApplyFullController {
           state: candidate.state ?? null,
           postalCode: candidate.postalCode ?? null,
           country: candidate.country ?? 'MX',
-          source: 'public_apply',
+          source: fuenteDeSolicitud(request.header('origin')),
           notes: candidate.notes ?? null,
         },
         { client: trx }

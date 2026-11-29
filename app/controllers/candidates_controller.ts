@@ -2,6 +2,9 @@ import type { HttpContext } from '@adonisjs/core/http'
 import Candidate from '#models/candidate'
 import Stage from '#models/stage'
 import { setStageTx } from '#services/stage_service'
+import PsychTest from '#models/psych_test'
+import PracticalTest from '#models/practical_test'
+import { limiteResumen, vigentePorCandidato } from '#services/candidatos_resumen'
 
 export default class CandidatesController {
   async index({ request }: HttpContext) {
@@ -27,6 +30,88 @@ export default class CandidatesController {
     if (stageId) query.where('current_stage_id', stageId)
 
     return query.paginate(page, limit)
+  }
+
+  /**
+   * Lista resumida para el Centro de Control: una página de candidatos con su
+   * etapa y el examen vigente de cada tipo. Número fijo de consultas por
+   * página (candidatos + conteo, psych, práctico, etapas), sin importar cuántos
+   * renglones traiga. Solo lectura.
+   */
+  async summary({ request }: HttpContext) {
+    const q = String(request.input('q') || '').trim()
+    const stageId = request.input('stageId')
+    const source = String(request.input('source') || '').trim()
+    const roleCode = String(request.input('roleCode') || '').trim()
+    const page = Math.max(1, Math.trunc(Number(request.input('page') || 1)) || 1)
+    const limit = limiteResumen(request.input('limit'))
+
+    const query = Candidate.query().preload('currentStage').orderBy('created_at', 'desc')
+    if (q) {
+      query.where((b) => {
+        b.whereILike('first_name', `%${q}%`)
+          .orWhereILike('last_name', `%${q}%`)
+          .orWhereILike('email', `%${q}%`)
+          .orWhereILike('phone', `%${q}%`)
+          .orWhereILike('whatsapp', `%${q}%`)
+      })
+    }
+    if (stageId) query.where('current_stage_id', stageId)
+    if (source) query.where('source', source)
+    if (roleCode) {
+      query.where((b) => {
+        b.whereExists((s) =>
+          s
+            .from('psych_tests')
+            .whereColumn('psych_tests.candidate_id', 'candidates.id')
+            .whereNull('psych_tests.superseded_by_id')
+            .where('psych_tests.role_code', roleCode)
+        ).orWhereExists((s) =>
+          s
+            .from('practical_tests')
+            .whereColumn('practical_tests.candidate_id', 'candidates.id')
+            .whereNull('practical_tests.superseded_by_id')
+            .where('practical_tests.role_code', roleCode)
+        )
+      })
+    }
+
+    const pagina = await query.paginate(page, limit)
+    const ids = pagina.all().map((c) => c.id)
+
+    const [psych, practical, stages] = await Promise.all([
+      ids.length
+        ? PsychTest.query().whereIn('candidate_id', ids).whereNull('superseded_by_id')
+        : Promise.resolve([] as PsychTest[]),
+      ids.length
+        ? PracticalTest.query().whereIn('candidate_id', ids).whereNull('superseded_by_id')
+        : Promise.resolve([] as PracticalTest[]),
+      Stage.query().orderBy('sort_order', 'asc'),
+    ])
+    const psychPor = vigentePorCandidato(psych)
+    const practicalPor = vigentePorCandidato(practical)
+
+    return {
+      meta: {
+        total: pagina.total,
+        perPage: pagina.perPage,
+        currentPage: pagina.currentPage,
+        lastPage: pagina.lastPage,
+      },
+      stages: stages.map((s) => ({ id: s.id, code: s.code, name: s.name, sortOrder: s.sortOrder })),
+      data: pagina.all().map((c) => ({
+        id: c.id,
+        firstName: c.firstName,
+        lastName: c.lastName,
+        phone: c.phone ?? null,
+        desiredRole: c.desiredRole ?? null,
+        source: c.source ?? null,
+        createdAt: c.createdAt?.toISO() ?? null,
+        stage: c.currentStage ? { id: c.currentStage.id, name: c.currentStage.name } : null,
+        psych: psychPor.get(c.id) ?? null,
+        practical: practicalPor.get(c.id) ?? null,
+      })),
+    }
   }
 
   async store({ request }: HttpContext) {

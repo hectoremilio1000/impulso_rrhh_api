@@ -50,6 +50,8 @@ router
   .group(() => {
     // ───────── CANDIDATES ─────────
     router.get('/candidates', [CandidatesController, 'index'])
+    // Lista resumida para el Centro de Control (antes de /candidates/:id)
+    router.get('/candidates/summary', [CandidatesController, 'summary'])
     router.post('/candidates', [CandidatesController, 'store'])
     router.get('/candidates/:id', [CandidatesController, 'show'])
     router.patch('/candidates/:id', [CandidatesController, 'update'])
