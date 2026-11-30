@@ -54,6 +54,7 @@ router
     router.get('/candidates/summary', [CandidatesController, 'summary'])
     router.post('/candidates', [CandidatesController, 'store'])
     router.get('/candidates/:id', [CandidatesController, 'show'])
+    router.get('/candidates/:id/evaluacion', [CandidatesController, 'evaluacion'])
     router.patch('/candidates/:id', [CandidatesController, 'update'])
     router.patch('/candidates/:id/stage', [CandidatesController, 'setStage'])
 
