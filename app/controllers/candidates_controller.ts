@@ -5,6 +5,7 @@ import { setStageTx } from '#services/stage_service'
 import PsychTest from '#models/psych_test'
 import PracticalTest from '#models/practical_test'
 import { limiteResumen, vigentePorCandidato } from '#services/candidatos_resumen'
+import { evaluarCandidato } from '#services/evaluacion_candidato'
 
 export default class CandidatesController {
   async index({ request }: HttpContext) {
@@ -112,6 +113,23 @@ export default class CandidatesController {
         practical: practicalPor.get(c.id) ?? null,
       })),
     }
+  }
+
+  /**
+   * Radar y veredicto Guidara del candidato (bancos anteriores al catálogo),
+   * calculados aquí para que el Centro de Control no copie la lógica. Solo
+   * lectura. Ver services/evaluacion_candidato.ts.
+   */
+  async evaluacion({ params, response }: HttpContext) {
+    const id = Number(params.id)
+    if (!Number.isInteger(id) || id <= 0) return response.notFound({ error: 'Candidate not found' })
+    const existe = await Candidate.find(id)
+    if (!existe) return response.notFound({ error: 'Candidate not found' })
+    const [psych, practical] = await Promise.all([
+      PsychTest.query().where('candidate_id', id),
+      PracticalTest.query().where('candidate_id', id),
+    ])
+    return evaluarCandidato(psych, practical)
   }
 
   async store({ request }: HttpContext) {
